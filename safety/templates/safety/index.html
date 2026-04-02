@@ -1,0 +1,195 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SafeCity Hyderabad | Localized Safety Intelligence</title>
+    <link rel="icon" href="data:;base64,iVBORw0KGgo=">
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <link rel="stylesheet" href="{% static 'safety/css/style.css' %}">
+    <script>
+        // Performance optimization: patch Canvas.getContext for Leaflet.heat
+        const originalGetContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function(type, attributes) {
+            if (type === '2d') {
+                attributes = attributes || {};
+                attributes.willReadFrequently = true;
+            }
+            return originalGetContext.call(this, type, attributes);
+        };
+    </script>
+</head>
+<body class="bg-slate-50 overflow-hidden">
+    <!-- Header -->
+    <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 z-10">
+        <div class="flex items-center gap-3">
+            <div class="bg-indigo-600 p-2 rounded-lg">
+                <i class="fas fa-shield-alt text-white"></i>
+            </div>
+            <h1 class="text-xl font-bold text-slate-800">SafeCity <span class="text-indigo-600">Hyderabad</span></h1>
+        </div>
+        <div class="flex items-center gap-4">
+            <span class="flex items-center gap-2 text-sm font-medium text-slate-600 bg-slate-100 px-3 py-1.5 rounded-full">
+                <span class="w-2 h-2 bg-green-500 rounded-full"></span>
+                System Live: Hyderabad
+            </span>
+            <div class="h-8 w-px bg-slate-200"></div>
+            <div class="flex items-center gap-2">
+                <span class="text-sm font-semibold text-slate-700">{{ user.username }}</span>
+                <a href="{% url 'logout' %}" class="text-slate-400 hover:text-red-500 transition-colors">
+                    <i class="fas fa-sign-out-alt"></i>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex h-[calc(100vh-64px)] p-4 gap-4">
+        <!-- Map Container (Left) -->
+        <div class="flex-grow relative">
+            <div id="map" class="w-full h-full"></div>
+            
+            <!-- Map Legend -->
+            <div class="absolute top-4 left-4 bg-white/90 backdrop-blur-sm p-3 rounded-lg shadow-md z-[400] text-xs font-medium border border-slate-100">
+                <div class="flex flex-col gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-3 h-3 rounded-full bg-[#ef4444]"></span> Danger Area
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3 h-3 rounded-full bg-[#eab308]"></span> Moderate Risk
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3 h-3 rounded-full bg-[#22c55e]"></span> Safe Zone
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Info Panel (Right) -->
+        <aside id="info-panel" class="w-80 flex flex-col gap-4 overflow-y-auto">
+            <!-- Location Details Card -->
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 fade-in">
+                <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">Location Intelligence</h2>
+                <div id="location-name" class="text-lg font-bold text-slate-800 mb-2">Select a point on map</div>
+                <p id="location-coords" class="text-xs text-slate-500 mb-6">Click anywhere in Hyderabad</p>
+
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex flex-col">
+                        <span class="text-xs text-slate-500">Danger Score</span>
+                        <span id="danger-score-val" class="text-3xl font-bold text-slate-900">-</span>
+                    </div>
+                    <div id="safety-badge" class="px-4 py-1.5 rounded-full text-xs font-bold hidden">
+                        -
+                    </div>
+                </div>
+
+                <div class="space-y-4 pt-4 border-t border-slate-100">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase">Recent Incidents (2km)</h3>
+                    <div id="incidents-list" class="space-y-3">
+                        <p class="text-sm text-slate-400 italic">No location selected</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI Insights Card -->
+            <div class="bg-indigo-50 p-5 rounded-xl border border-indigo-100 shadow-sm fade-in">
+                <div class="flex items-center gap-2 mb-3">
+                    <i class="fas fa-robot text-indigo-600"></i>
+                    <h3 class="text-sm font-bold text-indigo-900">AI Safety Assistant</h3>
+                </div>
+                <p id="ai-insight-text" class="text-sm text-indigo-800 leading-relaxed">
+                    I'm analyzing real-time data for Hyderabad. Click on the map to get detailed safety insights for any specific neighborhood.
+                </p>
+            </div>
+        </aside>
+    </main>
+
+    <!-- SOS Button -->
+    <a href="tel:100" class="sos-btn">
+        <i class="fas fa-phone-alt mr-2"></i> SOS EMERGENCY
+    </a>
+
+    <!-- AI Floating Button -->
+    <div class="ai-btn" id="ai-toggle">
+        <i class="fas fa-comment-dots fa-lg"></i>
+    </div>
+
+    <!-- AI Chat Panel -->
+    <div class="chat-panel" id="chat-panel">
+        <div class="bg-indigo-600 p-3 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-robot text-white"></i>
+                <span class="text-white text-sm font-bold">Safety AI Assistant</span>
+            </div>
+            <button id="close-chat" class="text-white/80 hover:text-white"><i class="fas fa-times"></i></button>
+        </div>
+        <div id="chat-content" class="flex-grow p-4 overflow-y-auto text-sm space-y-4">
+            <div class="bg-slate-100 p-3 rounded-lg text-slate-700">
+                Hello! I'm your Hyderabad Safety Assistant. How can I help you today?
+            </div>
+        </div>
+        <div class="p-3 border-t border-slate-100 flex gap-2">
+            <input type="text" id="chat-input" placeholder="Ask about safety..." class="flex-grow bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <button id="send-chat" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg hover:bg-indigo-700">
+                <i class="fas fa-paper-plane"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Incident Report Modal (Hidden by default) -->
+    <div id="report-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-[2000] hidden items-center justify-center">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden fade-in">
+            <div class="bg-indigo-600 p-6 flex justify-between items-center">
+                <h2 class="text-xl font-bold text-white">Report Incident</h2>
+                <button id="close-modal" class="text-white/80 hover:text-white"><i class="fas fa-times"></i></button>
+            </div>
+            <form id="incident-form" class="p-6 space-y-4">
+                <input type="hidden" id="report-lat">
+                <input type="hidden" id="report-lng">
+                
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1">Incident Type</label>
+                    <select id="incident-type" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
+                        <option value="theft">Theft</option>
+                        <option value="accident">Accident</option>
+                        <option value="harassment">Harassment</option>
+                        <option value="murder">Murder</option>
+                        <option value="other">Other</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1">Time</label>
+                    <input type="time" id="incident-time" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1">Description (Optional)</label>
+                    <textarea id="incident-desc" rows="3" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Provide more details..."></textarea>
+                </div>
+                
+                <button type="submit" class="w-full bg-indigo-600 text-white font-bold py-3 rounded-lg hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-200">
+                    Submit Report
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-20 right-4 z-[3000]"></div>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+    <script src="{% static 'safety/js/map.js' %}"></script>
+</body>
+</html>
